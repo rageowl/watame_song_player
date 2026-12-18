@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Watame End Time Logger</title>
+	<script src="js/globals.js"></script>
+	<script src="js/utils.js"></script>
+	<script src="https://www.gstatic.com/charts/loader.js"></script>
+	<style>
+		:root { color-scheme: light dark; --bg: light-dark(#fffdf7, #17130f); --ink: light-dark(#2a2118, #f6efe3); --mute: light-dark(#6f6152, #b9ab98); --gold: light-dark(#f4b400, #e0a800); --card: light-dark(#ffffff, #221c16); --line: light-dark(#eadfca, #3a3026); --acc: light-dark(#d93a47, #ff6b75); --soft: light-dark(#fff1c2, #332914); }
+		* { box-sizing: border-box; min-width: 0; }
+		body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, "Noto Sans KR", sans-serif; }
+		button, input, select { font: inherit; color: inherit; }
+		header { background: var(--gold); color: #2a2118; padding: 10px 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+		header h1 { font-size: 18px; margin: 0; flex: 1; }
+		select { min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); padding: 6px 8px; max-width: 100%; }
+		main { max-width: 760px; margin: 0 auto; padding: 0 0 40px; }
+		#playerWrap { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+		#playerWrap > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+		.pad { padding: 12px; }
+		.msg { padding: 10px 12px; border-radius: 10px; background: var(--soft); margin: 12px; }
+		.msg.err { background: light-dark(#fde3e5, #3b1a1d); }
+		.track { font-size: 24px; font-weight: 800; line-height: 1.15; margin: 2px 0; overflow-wrap: anywhere; }
+		.sub { color: var(--mute); font-size: 14px; overflow-wrap: anywhere; }
+		.now { font-size: 15px; font-variant-numeric: tabular-nums; margin-top: 6px; }
+		.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+		.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+		.btn { min-height: 48px; padding: 0 14px; border-radius: 12px; border: 2px solid var(--ink); background: var(--card); font-weight: 700; cursor: pointer; }
+		.btn.sm { min-height: 44px; border-width: 1px; font-weight: 500; padding: 0 8px; }
+		.btn.mark { flex: 1; background: var(--gold); border-color: var(--gold); color: #2a2118; font-size: 20px; min-height: 60px; }
+		.btn.save { flex: 1; background: var(--acc); border-color: var(--acc); color: #fff; }
+		.btn:disabled { opacity: .45; cursor: default; }
+		.btn:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+		#endIn { width: 100%; font-size: 26px; font-variant-numeric: tabular-nums; padding: 8px 12px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); min-height: 52px; margin-top: 10px; }
+		.hint { font-size: 13px; color: var(--mute); margin-top: 4px; }
+		h2 { font-size: 17px; margin: 18px 12px 6px; }
+		ol { list-style: none; margin: 0; padding: 0 12px; }
+		ol button { width: 100%; text-align: start; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--line); background: none; cursor: pointer; min-height: 48px; }
+		ol button.cur { background: var(--soft); border-radius: 8px; }
+		ol .t { font-weight: 700; overflow-wrap: anywhere; }
+		ol .s { font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
+		ol .e { align-self: center; font-variant-numeric: tabular-nums; font-size: 14px; }
+		ol .e.ok { font-weight: 800; color: light-dark(#8a6400, #ffd75e); }
+		details { margin: 18px 12px; }
+		details input[type=text], details input[type=password] { width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 16px; margin: 4px 0 10px; }
+		textarea { width: 100%; min-height: 120px; font-size: 13px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); padding: 8px; }
+		.toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 14px; max-width: 92vw; z-index: 5; }
+		.toast[hidden] { display: none; }
+		.dlg { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 6; }
+		.dlg[hidden] { display: none; }
+		.dlg > div { background: var(--card); border-radius: 16px; padding: 16px; max-width: 420px; }
+	</style>
+</head>
+<body>
+	<header>
+		<h1>끝 시간 기록</h1>
+		<select id="dateSel" aria-label="날짜 고르기"><option>불러오는 중…</option></select>
+		<label style="font-size:14px"><input id="blankOnly" type="checkbox" checked> 빈 칸 있는 날짜만</label>
+	</header>
+	<main>
+		<div id="playerWrap"><div id="player"></div></div>
+		<p id="status" class="msg">Total 시트를 불러오는 중입니다…</p>
+		<section id="songBox" class="pad" hidden>
+			<div class="sub" id="pos"></div>
+			<div class="track" id="track"></div>
+			<div class="sub" id="artist"></div>
+			<div class="now" id="times"></div>
+			<div class="row">
+				<button class="btn sm" id="playStartBtn">▶ 곡 처음부터</button>
+				<button class="btn sm" id="checkEndBtn">끝 5초 전부터 확인</button>
+			</div>
+			<div class="row">
+				<button class="btn mark" id="markBtn">⏹ 끝 찍기</button>
+			</div>
+			<input id="endIn" inputmode="numeric" autocomplete="off" placeholder="끝 시간 (예: 1810 → 00:18:10)" aria-label="끝 시간">
+			<div class="hint" id="parsed"></div>
+			<div class="grid4">
+				<button class="btn sm" data-d="-5">−5초</button>
+				<button class="btn sm" data-d="-1">−1초</button>
+				<button class="btn sm" data-d="1">+1초</button>
+				<button class="btn sm" data-d="5">+5초</button>
+			</div>
+			<div class="row">
+				<button class="btn sm" id="prevBtn">← 이전</button>
+				<button class="btn save" id="saveBtn">확정하고 다음 곡</button>
+				<button class="btn sm" id="nextBtn">다음 →</button>
+			</div>
+		</section>
+		<h2 id="listTitle" hidden>이 날짜의 곡</h2>
+		<ol id="list"></ol>
+		<details id="settings">
+			<summary>저장 설정</summary>
+			<p class="hint">Apps Script 웹앱 주소와 비밀값을 넣으면 확정할 때 시트에 바로 저장됩니다. 이 폰의 브라우저에만 보관됩니다. 비워 두면 기록만 모아 두고 아래에서 복사할 수 있습니다.</p>
+			<label for="saveUrl">Apps Script 웹앱 주소</label>
+			<input type="text" id="saveUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+			<label for="saveSecret">비밀값</label>
+			<input type="password" id="saveSecret" autocomplete="off">
+			<div class="row"><button class="btn sm" id="saveSettingsBtn">설정 저장</button><button class="btn sm" id="reloadBtn">시트 다시 불러오기</button></div>
+			<h3 style="font-size:15px">저장 못 한 기록</h3>
+			<textarea id="pendingOut" readonly></textarea>
+			<div class="row"><button class="btn sm" id="copyBtn">복사</button><button class="btn sm" id="clearPendingBtn">비우기</button></div>
+		</details>
+	</main>
+	<div class="dlg" id="dlg" hidden><div><p id="dlgText"></p><div class="row" style="justify-content:flex-end"><button class="btn sm" id="dlgNo">취소</button><button class="btn sm" id="dlgYes">덮어쓰기</button></div></div></div>
+	<div class="toast" id="toast" hidden></div>
+	<script src="js/end-logger.js"></script>
+	<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
